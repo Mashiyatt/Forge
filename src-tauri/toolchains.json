@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "python-3.12",
+      "label": "Python",
+      "language": "python",
+      "version": "3.12.16",
+      "platform": "linux-x86_64",
+      "archive": "tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-unknown-linux-gnu-install_only.tar.gz",
+      "sha256": "ed82eead6b80ced86c75b6c7ecaa204e2dc4cb5b780eea0475f68414595afe55",
+      "size": 68214832,
+      "stripComponents": 1,
+      "binaries": {
+        "python": "bin/python3"
+      },
+      "homepage": "https://github.com/astral-sh/python-build-standalone",
+      "notes": "Standalone CPython. Installed into Forge's private runtime directory and run with an isolated working directory."
+    },
+    {
+      "id": "nodejs-22",
+      "label": "Node.js",
+      "language": "node",
+      "version": "22.23.5",
+      "platform": "linux-x86_64",
+      "archive": "tar.gz",
+      "url": "https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.gz",
+      "sha256": "c54118104acc524633b5abe106bbf44a53126ec8b4e5fa105cb92b5d7de8a1a1",
+      "size": 56856114,
+      "stripComponents": 1,
+      "binaries": {
+        "node": "bin/node"
+      },
+      "homepage": "https://nodejs.org/",
+      "notes": "Official Node.js LTS build. The archive checksum is checked before extraction."
+    },
+    {
+      "id": "zig-0.17",
+      "label": "Zig (C / C++ compiler)",
+      "language": "c",
+      "version": "0.17.1",
+      "platform": "linux-x86_64",
+      "archive": "tar.xz",
+      "url": "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz",
+      "sha256": "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
+      "size": 57411036,
+      "stripComponents": 1,
+      "binaries": {
+        "zig": "zig"
+      },
+      "homepage": "https://ziglang.org/download/",
+      "notes": "Zig ships a Clang-compatible C/C++ front end. Forge invokes it as 'zig cc', including for shared libraries."
+    }
+  ]
+}
