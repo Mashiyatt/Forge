@@ -96,12 +96,17 @@ jobs:
 
       - name: Build the universal release APK
         run: |
-          npx tauri android build --apk 2>&1 | tee /tmp/build.log
-          echo "BUILD_EXIT=${PIPESTATUS[0]}"
-        continue-on-error: true
-
-      - name: Show build log tail
-        run: tail -n 60 /tmp/build.log
+          set +e
+          npx tauri android build --apk > /tmp/build.log 2>&1
+          EC=$?
+          echo "BUILD_EXIT=$EC"
+          if [ $EC -ne 0 ]; then
+            echo "### Build failed (exit $EC)" >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            tail -n 80 /tmp/build.log >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+          fi
+          exit $EC
 
       - name: Align, sign and verify
         env:
