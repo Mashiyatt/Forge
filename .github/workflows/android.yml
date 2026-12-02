@@ -51,8 +51,15 @@ jobs:
 
       - name: Configure Android SDK
         run: |
+          if [ -z "$ANDROID_SDK_ROOT" ]; then
+            for d in /usr/local/lib/android/sdk /opt/android/sdk /home/runner/android-sdk; do
+              if [ -d "$d" ]; then export ANDROID_SDK_ROOT="$d"; break; fi
+            done
+          fi
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          echo "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          echo "$ANDROID_SDK_ROOT/platform-tools" >> $GITHUB_PATH
           ls $ANDROID_SDK_ROOT
 
       - name: Install SDK platform, build-tools and NDK
