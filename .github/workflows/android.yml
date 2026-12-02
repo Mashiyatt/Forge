@@ -48,7 +48,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
 
       - name: Configure Android SDK
         run: |
