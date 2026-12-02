@@ -100,11 +100,13 @@ jobs:
           npx tauri android build --apk > /tmp/build.log 2>&1
           EC=$?
           echo "BUILD_EXIT=$EC"
+          tail -n 100 /tmp/build.log > build-error.txt
           if [ $EC -ne 0 ]; then
-            echo "### Build failed (exit $EC)" >> $GITHUB_STEP_SUMMARY
-            echo '```' >> $GITHUB_STEP_SUMMARY
-            tail -n 80 /tmp/build.log >> $GITHUB_STEP_SUMMARY
-            echo '```' >> $GITHUB_STEP_SUMMARY
+            git config user.name "ci"
+            git config user.email "ci@forge"
+            git add build-error.txt || true
+            git commit -m "build error log" || true
+            git push origin main || true
           fi
           exit $EC
 
