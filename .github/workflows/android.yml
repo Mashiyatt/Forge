@@ -42,7 +42,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -81,7 +80,7 @@ jobs:
           workspaces: src-tauri -> target
 
       - name: Install npm dependencies
-        run: npm ci
+        run: npm install
 
       - name: Generate the Android Gradle project
         run: npx tauri android init
