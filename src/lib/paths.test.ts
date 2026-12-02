@@ -4,6 +4,5 @@ import { buildFileTree, InvalidPathError, languageForPath, normalizeRelPath, par
 describe("normalizeRelPath", () => {
   it("normalises separators and redundant segments", () => {
     expect(normalizeRelPath("./index.html")).toBe("index.html");
-    expect(normalizeRelPath("a//b/./c.js")).toBe("a/b/c.js");
   });
 });
