@@ -95,6 +95,9 @@ jobs:
         run: npx tauri android init
 
       - name: Build the universal release APK
+        env:
+          NDK_HOME: ${{ env.NDK_HOME }}
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
         run: npx tauri android build --apk
 
       - name: Align, sign and verify
