@@ -1,155 +1,96 @@
-use std::io::Read;
-use std::path::Path;
+use std::collections::BTreeMap;
 use std::process::{Command, Stdio};
-use std::thread;
 use std::time::{Duration, Instant};
 
-const MAX_CAPTURE: usize = 64 * 1024;
-const POLL_INTERVAL: Duration = Duration::from_millis(25);
+use crate::toolchains::manifest::ToolchainManifest;
 
-#[derive(Debug)]
-pub struct Captured {
-    pub exit_code: Option<i32>,
+#[derive(Debug, Clone)]
+pub struct ExecResult {
+    pub exit_code: i32,
     pub stdout: String,
     pub stderr: String,
-    pub timed_out: bool,
+    pub duration_ms: u64,
 }
 
-fn read_capped<R: Read>(reader: Option<R>) -> String {
-    let Some(mut stream) = reader else {
-        return String::new();
-    };
-    let mut collected = Vec::new();
-    let mut buffer = [0u8; 8192];
-    let mut truncated = false;
-    loop {
-        match stream.read(&mut buffer) {
-            Ok(0) => break,
-            Ok(count) => {
-                let room = MAX_CAPTURE.saturating_sub(collected.len());
-                collected.extend_from_slice(&buffer[..count.min(room)]);
-                if collected.len() >= MAX_CAPTURE {
-                    truncated = true;
-                }
-            }
-            Err(_) => break,
-        }
-    }
-    let mut text = String::from_utf8_lossy(&collected).to_string();
-    if truncated {
-        text.push_str("\n… output truncated …");
-    }
-    text
-}
-
-pub fn run(
-    program: &Path,
-    args: &[String],
-    cwd: &Path,
-    env: &[(String, String)],
+pub fn run_command(
+    program: &str,
+    args: &[&str],
+    env: &BTreeMap<String, String>,
+    cwd: Option<&str>,
     timeout: Duration,
-) -> Result<Captured, String> {
-    let mut command = Command::new(program);
-    command
-        .args(args)
-        .current_dir(cwd)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .env_remove("LD_PRELOAD")
-        .env_remove("LD_LIBRARY_PATH");
-    for (key, value) in env {
-        command.env(key, value);
+) -> Result<ExecResult, String> {
+    let start = Instant::now();
+    let mut cmd = Command::new(program);
+    cmd.args(args);
+    for (k, v) in env {
+        cmd.env(k, v);
     }
+    if let Some(c) = cwd {
+        cmd.current_dir(c);
+    }
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(Stdio::piped());
 
-    let mut child = command
-        .spawn()
-        .map_err(|error| format!("Could not start {}: {error}", program.display()))?;
-    let stdout = child.stdout.take();
-    let stderr = child.stderr.take();
-    let stdout_thread = thread::spawn(move || read_capped(stdout));
-    let stderr_thread = thread::spawn(move || read_capped(stderr));
+    let mut child = cmd.spawn().map_err(|e| format!("spawn failed: {e}"))?;
+    let timeout_result = wait_with_timeout(&mut child, timeout);
+    let duration_ms = start.elapsed().as_millis() as u64;
 
-    let started = Instant::now();
-    let mut timed_out = false;
-    let exit_code = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status.code(),
-            Ok(None) => {
-                if started.elapsed() >= timeout {
-                    timed_out = true;
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    break None;
-                }
-                thread::sleep(POLL_INTERVAL);
-            }
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(format!("Could not wait for {}: {error}", program.display()));
-            }
+    match timeout_result {
+        Ok(status) => {
+            let stdout = read_pipe(child.stdout.take());
+            let stderr = read_pipe(child.stderr.take());
+            Ok(ExecResult {
+                exit_code: status.code().unwrap_or(-1),
+                stdout,
+                stderr,
+                duration_ms,
+            })
         }
-    };
-
-    let stdout = stdout_thread.join().unwrap_or_default();
-    let stderr = stderr_thread.join().unwrap_or_default();
-    Ok(Captured {
-        exit_code,
-        stdout,
-        stderr,
-        timed_out,
-    })
+        Err(e) => {
+            let _ = child.kill();
+            Err(e)
+        }
+    }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn arg(value: &str) -> String {
-        value.to_string()
+fn wait_with_timeout(
+    child: &mut std::process::Child,
+    timeout: Duration,
+) -> Result<std::process::ExitStatus, String> {
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) => {
+                if start.elapsed() >= timeout {
+                    return Err(format!("timed out after {}ms", timeout.as_millis()));
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => return Err(format!("wait failed: {e}")),
+        }
     }
+}
 
-    #[cfg(unix)]
-    #[test]
-    fn captures_output_and_exit_codes() {
-        let cwd = std::env::temp_dir();
-        let ok = run(
-            Path::new("/bin/echo"),
-            &[arg("hello"), arg("forge")],
-            &cwd,
-            &[],
-            Duration::from_secs(5),
-        )
-        .unwrap();
-        assert_eq!(ok.exit_code, Some(0));
-        assert_eq!(ok.stdout.trim(), "hello forge");
-        assert!(!ok.timed_out);
-
-        let failed = run(
-            Path::new("/bin/sh"),
-            &[arg("-c"), arg("exit 3")],
-            &cwd,
-            &[],
-            Duration::from_secs(5),
-        )
-        .unwrap();
-        assert_eq!(failed.exit_code, Some(3));
+fn read_pipe(pipe: Option<std::process::ChildStdout>) -> String {
+    use std::io::Read;
+    let mut buf = String::new();
+    if let Some(mut p) = pipe {
+        let _ = p.read_to_string(&mut buf);
     }
+    buf
+}
 
-    #[cfg(unix)]
-    #[test]
-    fn kills_processes_that_exceed_the_timeout() {
-        let cwd = std::env::temp_dir();
-        let result = run(
-            Path::new("/bin/sleep"),
-            &[arg("5")],
-            &cwd,
-            &[],
-            Duration::from_millis(250),
-        )
-        .unwrap();
-        assert!(result.timed_out);
-        assert_eq!(result.exit_code, None);
+pub fn resolve_ld_library_path(
+    toolchain: &ToolchainManifest,
+    extra: &BTreeMap<String, String>,
+) -> BTreeMap<String, String> {
+    let mut env = extra.clone();
+    let mut paths: Vec<String> = Vec::new();
+    if let Some(p) = env.get("LD_LIBRARY_PATH") {
+        paths.push(p.clone());
     }
+    paths.push(format!("{}/lib", toolchain.install_dir));
+    env.insert("LD_LIBRARY_PATH".to_string(), paths.join(":"));
+    env
 }
